@@ -1,0 +1,78 @@
+version: '3.9'
+
+services:
+  # Banco de dados PostgreSQL com volume persistente
+  db:
+    image: postgres:15
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: sales_app
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    ports:
+      - '5432:5432'
+
+  # Serviço de armazenamento compatível com S3 (MinIO) para fotos
+  minio:
+    image: minio/minio:latest
+    restart: always
+    environment:
+      MINIO_ROOT_USER: ${S3_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY}
+    command: server /data --console-address ':9001'
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio_data:/data
+
+  # API Node.js/Express com TypeScript e Prisma
+  api:
+    build:
+      context: ./backend
+    depends_on:
+      - db
+      - minio
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN}
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_REGION: ${S3_REGION}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASS: ${SMTP_PASS}
+      MAIL_FROM: ${MAIL_FROM}
+      FRONTEND_URL: ${FRONTEND_URL}
+      STORE_NAME: ${STORE_NAME}
+      STORE_CNPJ: ${STORE_CNPJ}
+    ports:
+      - '4000:4000'
+    volumes:
+      - ./backend:/usr/src/app
+    command: bash -c 'npm install && npm run start'
+
+  # Frontend Next.js
+  frontend:
+    build:
+      context: ./frontend
+    depends_on:
+      - api
+    environment:
+      NEXT_PUBLIC_API_URL: http://api:4000
+      STORE_NAME: ${STORE_NAME}
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./frontend:/usr/src/app
+    command: bash -c 'npm install && npm run dev'
+
+volumes:
+  db_data:
+  minio_data:

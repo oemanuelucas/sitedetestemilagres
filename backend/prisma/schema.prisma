@@ -1,0 +1,113 @@
+// Esquema de banco de dados para a aplicação de vendas
+
+// Fonte de dados: PostgreSQL
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Geração do cliente Prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Loja {
+  id          String         @id @default(uuid())
+  nome        String
+  cnpj        String?
+  timezone    String         @default("America/Sao_Paulo")
+  moeda       String         @default("BRL")
+  criadoEm    DateTime       @default(now())
+  usuarios    UsuariosLojas[]
+  formasPagamento FormaPagamento[]
+  vendas      Venda[]
+  metas       Meta[]
+}
+
+model Usuario {
+  id          String         @id @default(uuid())
+  nome        String
+  email       String         @unique
+  senhaHash   String
+  papel       PapelUsuario
+  ativo       Boolean        @default(true)
+  criadoEm    DateTime       @default(now())
+  usuarios    UsuariosLojas[]
+  vendas      Venda[]        @relation("UsuarioVendas")
+  auditorias  Auditoria[]
+  metas       Meta[]
+}
+
+model UsuariosLojas {
+  id          String         @id @default(uuid())
+  usuario     Usuario        @relation(fields: [usuarioId], references: [id])
+  usuarioId   String
+  loja        Loja           @relation(fields: [lojaId], references: [id])
+  lojaId      String
+  papel       PapelUsuario
+
+  @@unique([usuarioId, lojaId])
+}
+
+enum PapelUsuario {
+  GERENTE
+  VENDEDOR
+  FINANCEIRO
+}
+
+model FormaPagamento {
+  id          String        @id @default(uuid())
+  nome        String
+  ativa       Boolean       @default(true)
+  loja        Loja          @relation(fields: [lojaId], references: [id])
+  lojaId      String
+  vendas      Venda[]
+}
+
+model Venda {
+  id              String          @id @default(uuid())
+  dataHora        DateTime        @default(now())
+  vendedor        Usuario         @relation(fields: [vendedorId], references: [id])
+  vendedorId      String
+  loja            Loja            @relation(fields: [lojaId], references: [id])
+  lojaId          String
+  nome            String
+  valorBruto      Decimal
+  desconto        Decimal?        @default(0)
+  valorLiquido    Decimal
+  formaPagamento  FormaPagamento  @relation(fields: [formaPagamentoId], references: [id])
+  formaPagamentoId String
+  status          StatusVenda      @default(PAGO)
+  observacoes     String?
+  fotoUrl         String?
+  criadoEm        DateTime         @default(now())
+  atualizadoEm    DateTime         @updatedAt
+}
+
+enum StatusVenda {
+  PAGO
+  PENDENTE
+  ESTORNADO
+}
+
+model Auditoria {
+  id         String      @id @default(uuid())
+  tabela     String
+  registroId String
+  usuario    Usuario     @relation(fields: [usuarioId], references: [id])
+  usuarioId  String
+  antesJson  Json?
+  depoisJson Json?
+  dataHora   DateTime    @default(now())
+}
+
+model Meta {
+  id         String     @id @default(uuid())
+  loja       Loja       @relation(fields: [lojaId], references: [id])
+  lojaId     String
+  vendedor   Usuario?   @relation(fields: [vendedorId], references: [id])
+  vendedorId String?
+  periodo    String     // exemplo: "2025-08"
+  valorMeta  Decimal
+  criadoEm   DateTime   @default(now())
+}
